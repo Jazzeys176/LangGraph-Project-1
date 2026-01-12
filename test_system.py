@@ -16,7 +16,9 @@ def run_test():
     user_request = "Can you help me reset my password?"
     print(f"LOG: [Test] Sending request: '{user_request}'")
     
-    config = {"configurable": {"thread_id": "test_thread_1"}}
+    import uuid
+    thread_id = str(uuid.uuid4())
+    config = {"configurable": {"thread_id": thread_id}}
     
     # Initial run - should pause at interrupt
     print("LOG: [Test] Invoking graph (expecting interrupt)...")

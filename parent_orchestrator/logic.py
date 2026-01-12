@@ -3,58 +3,61 @@ from langchain_core.tools import tool
 from typing import Annotated, Literal
 import os
 from dotenv import load_dotenv
+import sys
+
+# Subgraph imports
+# We rely on sys.path being set up correctly by the caller (graph.py) or environment
+try:
+    from subgraph_finance.graph import finance_graph
+    from subgraph_hr.graph import hr_graph
+    from subgraph_it.graph import it_graph
+except ImportError:
+    # Construct absolute path for imports if running standalone (fallback)
+    sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+    from subgraph_finance.graph import finance_graph
+    from subgraph_hr.graph import hr_graph
+    from subgraph_it.graph import it_graph
 
 load_dotenv()
 
 # Initialize Gemini 
 # Testing gemini-3-flash-preview as requested by user (corrected from gemini-3-flash)
-llm = ChatGoogleGenerativeAI(model="gemini-3-flash-preview", temperature=0)
+llm = ChatGoogleGenerativeAI(model="gemini-2.5-flash-lite", temperature=0)
 
 @tool
-def call_finance_subgraph(request: str):
+def finance_department(request: str) -> dict:
     """
     Route the request to the Finance Department. 
     Use this tool for requests related to budget, expenses, reimbursements, or financial planning.
+    
+    Args:
+        request: The user's original request or specific task for finance.
     """
-    return "finance"
+    print(f"LOG: [Parent] Invoking Finance Subgraph with request: {request}")
+    return finance_graph.invoke({"request": request})
 
 @tool
-def call_hr_subgraph(request: str):
+def hr_department(request: str) -> dict:
     """
     Route the request to the HR Department.
     Use this tool for requests related to hiring, onboarding, employee benefits, or workplace issues.
+
+    Args:
+        request: The user's original request or specific task for HR.
     """
-    return "hr"
+    print(f"LOG: [Parent] Invoking HR Subgraph with request: {request}")
+    return hr_graph.invoke({"request": request})
 
 @tool
-def call_it_subgraph(request: str):
+def it_department(request: str) -> dict:
     """
     Route the request to the IT Department.
     Use this tool for requests related to software, hardware, network, passwords, or technical support.
+
+    Args:
+        request: The user's original request or specific task for IT.
     """
-    return "it"
+    print(f"LOG: [Parent] Invoking IT Subgraph with request: {request}")
+    return it_graph.invoke({"request": request})
 
-tools = [call_finance_subgraph, call_hr_subgraph, call_it_subgraph]
-llm_with_tools = llm.bind_tools(tools)
-
-def route_request(request: str):
-    print(f"LOG: [Parent] Routing request: {request}")
-    try:
-        result = llm_with_tools.invoke(request)
-        if result.tool_calls:
-            # Return the name of the first tool called
-            # Map tool name to subgraph key
-            tool_name = result.tool_calls[0]['name']
-            print(f"LOG: [Parent] Gemini selected tool: {tool_name}")
-            if tool_name == "call_finance_subgraph":
-                return "finance"
-            elif tool_name == "call_hr_subgraph":
-                return "hr"
-            elif tool_name == "call_it_subgraph":
-                return "it"
-        else:
-             print("LOG: [Parent] No tool selected by Gemini, defaulting or handling error.")
-             return "unknown"
-    except Exception as e:
-        print(f"LOG: [Parent] Error during routing: {e}")
-        return "error"
+tools = [finance_department, hr_department, it_department]

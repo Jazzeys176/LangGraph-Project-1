@@ -4,6 +4,8 @@ import os
 import uuid
 from langgraph.types import Command
 
+from langchain_core.messages import HumanMessage
+
 # Add current directory to sys.path
 sys.path.append(os.getcwd())
 
@@ -31,12 +33,8 @@ def run_interactive_cli():
                 
             print(f"LOG: [System] Processing request with thread_id={thread_id}...")
             
-            # Initial run
-            # We use a loop to handle potential multiple interrupts or steps, though our graph is simple.
-            # In LangGraph, when we hit an interrupt, the stream stops.
-            # We need to check the state to see if we are interrupted.
-            
-            events = parent_graph.stream({"request": user_input}, config=config)
+            # Use HumanMessage to ensure history is updated correctly
+            events = parent_graph.stream({"messages": [HumanMessage(content=user_input)]}, config=config)
             
             handle_events(events, config)
             
@@ -51,7 +49,7 @@ def handle_events(events, config):
     Iterates through events. If the graph stops, checks for interrupts and prompts user.
     """
     for event in events:
-        # We can print intermediate events if desired, but our nodes print LOG: messages directly.
+        # We can print intermediate events if desired
         pass
     
     # Check state after stream finishes
@@ -59,28 +57,31 @@ def handle_events(events, config):
     
     if snapshot.tasks:
         # Check for interrupts
-        # snapshot.tasks is a tuple of PregelTask
         # If there are interrupts, we need to handle them.
-        # Note: In newer LangGraph, checking for interrupts usually implies looking at snapshot.next or similar.
-        # But if we stream() and it returns, and next is not empty, it might be paused.
+        # Check if we are paused? snapshot.next might show the next step.
+        # In a generic ToolNode setup, if we hit an interrupt (e.g. from a tool or node),
+        # we can check snapshot.tasks[0].interrupts
+        
+        # Check if there is an interrupt info available
+        # Note: Depending on LangGraph version, usage varies. 
+        # But generally if next is present and we returned from stream(), we might be paused.
         
         if snapshot.next:
-            # We are likely paused at an interrupt
-             # For this simple graph, we know the interrupt is for approval.
-             # We should theoretically inspect the interrupt details.
-             # Let's assume ANY pause is an approval request for this demo.
-             
+             # We are paused.
              print("\n>>> HITL INTERRUPT: The system requires your input.")
              
-             # In a robust app, we'd read the interrupt value.
-             # For now, we just prompt.
-             approval = input("(Approve? yes/no): ").strip().lower()
+             # Prompt for approval/input
+             approval = input("(Approve? yes/no/input): ").strip().lower()
              
              print(f"LOG: [System] Resuming with '{approval}'...")
              
-             # Resume
-             resume_events = parent_graph.stream(Command(resume=approval), config=config)
-             handle_events(resume_events, config)
+             # Resume using Command
+             try:
+                resume_payload = Command(resume=approval)
+                resume_events = parent_graph.stream(resume_payload, config=config)
+                handle_events(resume_events, config)
+             except Exception as e:
+                 print(f"LOG: [System] Error handling resume: {e}")
     else:
         # Graph finished
         pass
